@@ -881,7 +881,7 @@ function heroSeasonHeadlineStats() {
   return `${scope}<div class="hero-stats hero-stats--headline" aria-label="Ключевые средние за сезон">${cells}</div>`;
 }
 
-const ASSET_V = "2026-11-28-26";
+const ASSET_V = "2026-11-29-01";
 const ICON_GEAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`;
 const ICON_REFRESH = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 16h5v5"></path></svg>`;
 const ICON_PENCIL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>`;
@@ -2190,6 +2190,18 @@ function formatPct(made, att) {
   return `${Math.round((made / att) * 1000) / 10}%`.replace(".", ",");
 }
 
+function devCurrentSeasonLogIds() {
+  const logs = (data.gameLogs && data.gameLogs.tournaments) || [];
+  const ids = logs.filter((t) => isCurrentTournament(t)).map((t) => t.id);
+  if (ids.length) return ids;
+  return DEV_LOGS_2627.slice();
+}
+
+function devSeasonStats(pack) {
+  if (!pack) return null;
+  return pack.season || pack.season2627 || null;
+}
+
 function devTournamentRows(logId) {
   const tournament = (data.gameLogs.tournaments || []).find((item) => item.id === logId);
   return (tournament && tournament.rows) || [];
@@ -2282,11 +2294,14 @@ function devLatestRow(logIds) {
 }
 
 function devMetricValue(metric, pack) {
-  if (!pack || !pack.u14) return null;
-  if (metric === "turnoversU14") return pack.u14.turnovers;
-  if (metric === "fg2PctU14") return pack.u14.fg2Pct;
-  if (metric === "astToU14") return pack.u14.astTo;
-  if (metric === "minutesU14") return pack.u14.minutesDec;
+  const season = devSeasonStats(pack);
+  const legacy = pack && pack.u14;
+  const src = season || legacy;
+  if (!src) return null;
+  if (metric === "turnoversU14") return src.turnovers;
+  if (metric === "fg2PctU14") return src.fg2Pct;
+  if (metric === "astToU14") return src.astTo;
+  if (metric === "minutesU14") return src.minutesDec;
   return null;
 }
 
@@ -2554,7 +2569,8 @@ function devBuildMetrics() {
   const other2526 = rows2526.filter((row) => !strong2526.includes(row));
   const u14Rows = devTournamentRows("u14circ2627");
   const mosRows = devTournamentRows("mos2627");
-  const rows2627 = devRowsTagged(DEV_LOGS_2627);
+  const currentLogIds = devCurrentSeasonLogIds();
+  const seasonAgg = devAggregateRows(devRowsTagged(currentLogIds));
   const u12Season = data.gameLogs.tournaments.find((t) => t.id === "u12");
   const profileItems = (data.profile && data.profile.items) || [];
   const bodyItem = profileItems.find((item) => item.label === "Рост и вес");
@@ -2565,7 +2581,8 @@ function devBuildMetrics() {
     pm2526: devAggregateRows(devTournamentRows("pm2526")),
     u14: devAggregateRows(u14Rows),
     mos2627: devAggregateRows(mosRows),
-    season2627: devAggregateRows(rows2627),
+    season: seasonAgg,
+    season2627: seasonAgg,
     latestU14: devLatestRow(["u14circ2627"]),
     u12Label: (u12Season && u12Season.label) || "МЛБЛ-Дети U12",
     body: bodyItem ? bodyItem.value : "",
