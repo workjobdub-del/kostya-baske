@@ -881,7 +881,7 @@ function heroSeasonHeadlineStats() {
   return `${scope}<div class="hero-stats hero-stats--headline" aria-label="Ключевые средние за сезон">${cells}</div>`;
 }
 
-const ASSET_V = "2026-11-29-01";
+const ASSET_V = "2026-11-29-03";
 const ICON_GEAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`;
 const ICON_REFRESH = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 16h5v5"></path></svg>`;
 const ICON_PENCIL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>`;
@@ -2770,8 +2770,46 @@ function renderCareerPage() {
     ${renderSources()}`;
 }
 
+function renderTeamGamePhotos() {
+  const links = [
+    {
+      title: "МЛБЛ-Москва | Дети — фотоальбомы ВКонтакте",
+      href: "https://vk.ru/albums-200867637",
+      note: "Фото туров МЛБЛ U14, альбом на весь игровой день",
+    },
+    {
+      title: "МЛБЛ Kids — Telegram",
+      href: "https://t.me/mlblkids",
+      note: "Анонсы альбомов после тура",
+    },
+    {
+      title: "Росток — Telegram",
+      href: "https://t.me/rostokmsk",
+      note: "Фото и новости школы, в т.ч. Первенство Москвы",
+    },
+    {
+      title: "Росток — ВКонтакте",
+      href: "https://vk.com/rostokmoskva",
+      note: "",
+    },
+  ];
+  const cards = links
+    .map((link) => {
+      const href = safeUrl(link.href);
+      const body = `<strong>${esc(link.title)}</strong>${link.note ? `<span>${esc(link.note)}</span>` : ""}`;
+      if (!href) return `<div class="source-card">${body}</div>`;
+      return `<a class="source-card" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${body}</a>`;
+    })
+    .join("");
+  return `<section class="block" id="game-photos">
+    <h2>Фото с игр</h2>
+    <p class="caption">Альбомы обычно появляются через несколько дней после игры.</p>
+    <div class="sources">${cards}</div>
+  </section>`;
+}
+
 function renderTeamPage() {
-  document.getElementById("app").innerHTML = `${pageHead("Команда", null, `${rostokTeamNameHtml("Росток-2014")}<span class="lede-sep"> · </span>Первенство Москвы и МЛБЛ U14, сезон 2026/27`)}${renderUpcomingBlock()}${renderStandingsFolds()}${renderPlayedBlock()}${renderNewsSection()}<section class="block block--quiet" id="sync">${updatedLine()}</section>`;
+  document.getElementById("app").innerHTML = `${pageHead("Команда", null, `${rostokTeamNameHtml("Росток-2014")}<span class="lede-sep"> · </span>Первенство Москвы и МЛБЛ U14, сезон 2026/27`)}${renderUpcomingBlock()}${renderStandingsFolds()}${renderPlayedBlock()}${renderTeamGamePhotos()}${renderNewsSection()}<section class="block block--quiet" id="sync">${updatedLine()}</section>`;
   renderNewsPanel(false);
 }
 
