@@ -173,10 +173,13 @@ function objectTable(columns, rows, extraClass) {
           return `<td class="${extra}">${value}${mvp}</td>`;
         })
         .join("");
+      const effRow = gameEfficiencyStrip(row)
+        ? `<tr class="review-fold"><td colspan="${columns.length}">${gameEfficiencyStrip(row)}</td></tr>`
+        : "";
       const fold = row.aiReview
         ? `<tr class="review-fold"><td colspan="${columns.length}"><button type="button" data-fold="review-${index}">Читать разбор</button><p class="game-review" hidden>${esc(row.aiReview)}</p></td></tr>`
         : "";
-      return `<tr class="${row.highlight ? "highlight" : ""}">${cells}</tr>${fold}`;
+      return `<tr class="${row.highlight ? "highlight" : ""}">${cells}</tr>${effRow}${fold}`;
     })
     .join("");
   const cls = extraClass ? ` ${extraClass}` : "";
@@ -247,6 +250,104 @@ function scoreCards(columns, rows) {
   return `<div class="only-phone">${blocks}</div>`;
 }
 
+function glossaryText(termName) {
+  const hit = (data.glossary || []).find((item) => item.term === termName);
+  return hit ? hit.text : "";
+}
+
+function termHintLabel(label, hintText) {
+  if (!hintText) return term(label, label);
+  return `<span class="stat-hint-label">${term(label, label)} <abbr class="term kpi-hint" tabindex="0" role="button" aria-expanded="false" data-term="${esc(hintText)}">?</abbr></span>`;
+}
+
+function formatPctCell(value) {
+  if (value == null || value === "") return "—";
+  return `${String(formatPlain(value)).replace(".", ",")}%`;
+}
+
+function formatAstToDisplay(value, assists, turnovers) {
+  if (value != null && value !== "") return String(formatPlain(value)).replace(".", ",");
+  if (Number(turnovers) === 0 && Number(assists) > 0) return "нет потерь";
+  return "—";
+}
+
+function logRowByGameId(gameId) {
+  if (gameId == null) return null;
+  for (const tournament of (data.gameLogs && data.gameLogs.tournaments) || []) {
+    const row = (tournament.rows || []).find((entry) => entry.gameId === gameId);
+    if (row) return row;
+  }
+  return null;
+}
+
+function efficiencySource(item) {
+  if (!item) return null;
+  if (item.kpi != null || item.plusMinus != null || item.tsPct != null || item.efgPct != null) return item;
+  if (item.gameId != null) return logRowByGameId(item.gameId);
+  return null;
+}
+
+function activeSeasonKpiAvg() {
+  const metrics = (data.kpi && data.kpi.metrics) || [];
+  const hit = metrics.find((metric) => metric.id === "kpiGame");
+  return hit && hit.value != null ? Number(hit.value) : null;
+}
+
+function efficiencyCards(block, row) {
+  const src = block && (block.kpi != null || block.plusMinus != null) ? { ...efficiencySource(row), ...block } : efficiencySource(row);
+  if (!src || (src.kpi == null && src.plusMinus == null && src.tsPct == null && src.efgPct == null)) return "";
+  const seasonKpi = src.seasonKpiAvg != null ? Number(src.seasonKpiAvg) : activeSeasonKpiAvg();
+  const kpiHint =
+    src.kpiSource === "formula"
+      ? "Очки + подборы + передачи + перехваты + блоки + фолы на тебе − промахи с игры − промахи штрафных − потери − твои фолы (формула ФИБА)."
+      : glossaryText("КПИ") || "Комплексная польза за матч.";
+  const pmHint = "Насколько команда выиграла или проиграла, пока ты был на площадке. Плюс — хорошо.";
+  const efgHint =
+    glossaryText("eFG%") ||
+    "Точность бросков с игры с учётом того, что трёхочковый стоит больше.";
+  const astHint =
+    glossaryText("A/TO") || "Сколько передач приходится на одну потерю. Больше — спокойнее с мячом.";
+  const items = [
+    {
+      label: "+/−",
+      valueHtml: src.plusMinus != null ? formatPlusMinusCell(src.plusMinus) : esc("—"),
+      hint: pmHint,
+    },
+    {
+      label: "КПИ",
+      value: src.kpi != null ? formatPlain(src.kpi) : "—",
+      hint: kpiHint,
+      note: src.kpi != null && seasonKpi != null ? `Сезон ≈ ${String(formatPlain(seasonKpi)).replace(".", ",")}` : "",
+    },
+    { label: "TS%", value: formatPctCell(src.tsPct), hint: glossaryText("TS%") },
+    { label: "eFG%", value: formatPctCell(src.efgPct), hint: efgHint },
+    {
+      label: "A/TO",
+      value: formatAstToDisplay(src.astTo, src.assists, src.turnovers),
+      hint: astHint,
+    },
+    { label: "Мин", value: src.minutes || row?.minutes || "—", hint: glossaryText("Мин") },
+  ];
+  const cards = items
+    .map((item) => {
+      const body = item.valueHtml || `<b>${esc(String(item.value))}</b>`;
+      const note = item.note ? `<small>${esc(item.note)}</small>` : "";
+      return `<div class="stat-card">${body}${note}<span>${termHintLabel(item.label, item.hint)}</span></div>`;
+    })
+    .join("");
+  return `<section class="score-group efficiency-group"><h3>Эффективность</h3><div class="stat-cards">${cards}</div></section>`;
+}
+
+function gameEfficiencyStrip(item) {
+  const src = efficiencySource(item);
+  if (!src || (src.kpi == null && src.plusMinus == null)) return "";
+  const bits = [];
+  if (src.plusMinus != null) bits.push(`${formatPlusMinusCell(src.plusMinus)} ${term("+/−")}`);
+  if (src.kpi != null) bits.push(`${term("КПИ")} ${formatPlain(src.kpi)}`);
+  if (src.tsPct != null) bits.push(`${term("TS%")} ${formatPctCell(src.tsPct)}`);
+  return `<p class="game-eff">${bits.join(" · ")}</p>`;
+}
+
 function gameCards(tournament) {
   const pointsCol = tournament.columns.find((column) => column.key === "points");
   const cards = tournament.rows
@@ -272,7 +373,7 @@ function gameCards(tournament) {
       const review = row.aiReview ? `<p class="game-review">${esc(row.aiReview)}</p>` : "";
       const limited = row.minutes == null && row.fg2 == null ? `<p class="caption">Других цифр в протоколе этой лиги нет.</p>` : "";
       const mvp = isMvpMatch(row) ? ` ${mvpBadgeHtml()}` : "";
-      return `<details class="game-card"><summary><span>${title}${mvp}</span><b>${points}</b></summary><dl>${rest}</dl>${ratioLine(row)}${shareLine(row)}${signalRow(row, tournament)}${limited}${review}</details>`;
+      return `<details class="game-card"><summary><span>${title}${mvp}</span><b>${points}</b></summary><dl>${rest}</dl>${gameEfficiencyStrip(row)}${ratioLine(row)}${shareLine(row)}${signalRow(row, tournament)}${limited}${review}</details>`;
     })
     .join("");
   return `<div class="game-cards only-phone">${cards}</div>`;
@@ -897,7 +998,7 @@ function heroSeasonHeadlineStats() {
   return `${scope}<div class="hero-stats hero-stats--headline" aria-label="Ключевые средние за сезон">${cells}</div>`;
 }
 
-const ASSET_V = "2026-12-05-01";
+const ASSET_V = "2026-12-05-02";
 const ICON_GEAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`;
 const ICON_REFRESH = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 16h5v5"></path></svg>`;
 const ICON_PENCIL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>`;
@@ -1710,6 +1811,7 @@ function renderPlayedMatch(item) {
       <p>${esc(fixtureWhen(item, false))}${item.time ? `, ${esc(item.time)}` : ""}</p>
       ${venue}
       ${review}
+      ${gameEfficiencyStrip(item)}
       ${gameStreamLinkHtml(item)}
     </div>
     ${aside}
@@ -3083,6 +3185,7 @@ function renderLast() {
     <p class="caption">${esc(block.caption)}</p>
     ${facts(block.facts, tourLabel(tournament))}
     ${scoreCards(block.columns, block.rows)}
+    ${efficiencyCards(block.efficiency, row)}
     ${arrayTable(block.columns, block.rows)}
     ${row ? ratioLine(row) : ""}
     ${row ? shareLine(row) : ""}
@@ -3210,7 +3313,7 @@ function compactLogCard(tournament, row) {
   if (row.turnovers != null) bits.push(`${formatPlain(row.turnovers)} потер.`);
   const review = row.aiReview ? `<p class="game-review">${esc(row.aiReview)}</p>` : "";
   const mvp = isMvpMatch(row) ? ` ${mvpBadgeHtml()}` : "";
-  return `<details class="game-card"><summary><span>${title}${mvp}</span><b>${points}</b></summary><p class="game-score">${scoreHtml(row.score)}</p><p class="caption">${esc(bits.join(" · "))}${tournament.label ? ` · ${esc(tournament.label)}` : ""}</p>${review}</details>`;
+  return `<details class="game-card"><summary><span>${title}${mvp}</span><b>${points}</b></summary><p class="game-score">${scoreHtml(row.score)}</p><p class="caption">${esc(bits.join(" · "))}${tournament.label ? ` · ${esc(tournament.label)}` : ""}</p>${gameEfficiencyStrip(row)}${review}</details>`;
 }
 
 function renderCurrentSeason() {
