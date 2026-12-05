@@ -726,6 +726,53 @@ def normalize_arena_key(text: str) -> str:
     return re.sub(r"[«»\"\s]+", " ", (text or "").lower().replace("ё", "е")).strip()
 
 
+VK_VIDEO_EXT_RE = re.compile(
+    r"video_ext\.php\?[^\"'<>]*\boid=(?P<oid>-?\d+)[^\"'<>]*\bid=(?P<vid>\d+)",
+    re.I,
+)
+
+
+def stream_url_from_video_id(video_id) -> str | None:
+    if video_id is None:
+        return None
+    text = str(video_id)
+    match = VK_VIDEO_EXT_RE.search(text)
+    if not match:
+        return None
+    oid = match.group("oid")
+    vid = match.group("vid")
+    return f"https://vk.ru/video{oid}_{vid}"
+
+
+def attach_widget_stream_urls(games: list, team_id: int) -> None:
+    try:
+        widget = team_games_widget(team_id)
+    except Exception:
+        return
+    by_id = {game["id"]: game.get("streamUrl") for game in widget if game.get("id") and game.get("streamUrl")}
+    if not by_id:
+        return
+    for game in games:
+        game_id = game.get("id")
+        if game_id in by_id:
+            game["streamUrl"] = by_id[game_id]
+
+
+def apply_manual_streams(data: dict) -> None:
+    manual = data.get("manualStreams")
+    if not isinstance(manual, dict) or not manual:
+        return
+    for match in (data.get("season") or {}).get("matches") or []:
+        if not isinstance(match, dict):
+            continue
+        game_id = match.get("gameId")
+        if game_id is None:
+            continue
+        url = manual.get(str(game_id)) or manual.get(game_id)
+        if isinstance(url, str) and url.strip():
+            match["streamUrl"] = url.strip()
+
+
 def arena_address_from_api(game: dict) -> str | None:
     if not isinstance(game, dict):
         return None
@@ -862,6 +909,10 @@ def team_games(calendar, team_id=TEAM_ID):
         api_addr = arena_address_from_api(game)
         if api_addr:
             entry["arena_address"] = api_addr
+        if game.get("HasVideo") and game.get("VideoID"):
+            stream = stream_url_from_video_id(game.get("VideoID"))
+            if stream:
+                entry["streamUrl"] = stream
         if team_id == U14_TEAM_ID:
             normalize_u14_game(entry)
         games.append(entry)
@@ -2188,7 +2239,12 @@ def format_match(game, has_protocol, now, *, away_host_first=False):
     else:
         status = "Ещё не сыгран"
     detail = f"{when}{clock}{arena}.{score}"
-    return {"title": title, "detail": detail, "status": status}
+    row = {"title": title, "detail": detail, "status": status}
+    if game.get("id"):
+        row["gameId"] = game["id"]
+    if game.get("streamUrl"):
+        row["streamUrl"] = game["streamUrl"]
+    return row
 
 
 def merge_matches(old, games, protocol_dates, now, *, away_host_first=False):
@@ -2204,7 +2260,12 @@ def merge_matches(old, games, protocol_dates, now, *, away_host_first=False):
                 None,
             )
             if kept:
-                merged.append(kept)
+                copy = dict(kept)
+                if game.get("id") and not copy.get("gameId"):
+                    copy["gameId"] = game["id"]
+                if game.get("streamUrl"):
+                    copy["streamUrl"] = game["streamUrl"]
+                merged.append(copy)
                 continue
         merged.append(format_match(game, short_date(game["date"]) in protocol_dates, now, away_host_first=away_host_first))
     return merged
@@ -3139,6 +3200,7 @@ def update_basket(data, notes):
         refresh_body(data, notes)
         return []
     chosen, games = comps[-1]
+    attach_widget_stream_urls(games, TEAM_ID)
     data.setdefault("sync", {})["compId"] = chosen
     if chosen != saved:
         notes.append(f"команда переехала в другой этап, comp {chosen}")
@@ -3226,6 +3288,7 @@ def update_basket(data, notes):
         notes.append("календарь: список матчей обновлён")
     elif matches is not None:
         notes.append("календарь: новых матчей нет")
+    apply_manual_streams(data)
     apply_manual_games(data, notes)
     if rows is not None and matches is not None:
         data["season"]["plaque"] = plaque_for(rows, matches)
@@ -3310,6 +3373,7 @@ def refresh_u14_schedule(data, games, notes) -> None:
     sync_venue_addresses_from_games(data, games, notes)
     if matches != old_matches or schedule.get("label") != U14_COMP_LABEL:
         notes.append("МЛБЛ U14: расписание обновлено")
+    apply_manual_streams(data)
 
 
 def load_u14_games(notes) -> list:
@@ -3757,7 +3821,29 @@ def self_test():
         "comp": "Группа А",
     }
     merged = merge_matches(old, [game], set(), date(2026, 10, 25))
-    assert merged == old
+    assert merged[0]["title"] == old[0]["title"]
+    assert merged[0]["detail"] == old[0]["detail"]
+    assert merged[0].get("gameId") == 1
+    vk_iframe = '<iframe src="https://vkvideo.ru/video_ext.php?oid=-200867637&id=456240386&hash=x">'
+    assert stream_url_from_video_id(vk_iframe) == "https://vk.ru/video-200867637_456240386"
+    assert stream_url_from_video_id("") is None
+    video_game = {
+        "id": 1088408,
+        "date": date(2026, 11, 22),
+        "time": "17:30",
+        "arena": "Дружба. Зал 3",
+        "opp": "SP Basket",
+        "our": "Росток-2014",
+        "status": 1,
+        "score_a": 52,
+        "score_b": 113,
+        "home": False,
+        "comp": U14_COMP_LABEL,
+        "streamUrl": "https://vk.ru/video-200867637_456240386",
+    }
+    formed = format_match(video_game, True, date(2026, 11, 23), away_host_first=True)
+    assert formed.get("gameId") == 1088408
+    assert formed.get("streamUrl") == "https://vk.ru/video-200867637_456240386"
     assert extract_score("24 октября, 16:00, зал. Команда выиграла 62:37.") == (62, 37)
     assert extract_score("Счёт 16:8, победа.") == (16, 8)
     assert plaque_for(rows, old) == "Таблица ещё не обновлена: победа 62:37"
