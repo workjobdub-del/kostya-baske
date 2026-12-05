@@ -121,6 +121,22 @@ function safeUrl(url) {
   return "";
 }
 
+function streamUrlForFixture(item) {
+  if (!item) return "";
+  const direct = item.streamUrl && safeUrl(item.streamUrl);
+  if (direct) return direct;
+  const gameId = item.gameId;
+  if (gameId == null || !data.manualStreams) return "";
+  const manual = data.manualStreams[String(gameId)] ?? data.manualStreams[gameId];
+  return manual && safeUrl(manual) ? safeUrl(manual) : "";
+}
+
+function gameStreamLinkHtml(item) {
+  const href = streamUrlForFixture(item);
+  if (!href) return "";
+  return `<p class="card-link"><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">📺 Трансляция</a></p>`;
+}
+
 function heading(id) {
   const item = data.nav.find((entry) => entry.id === id);
   return item ? item.label : id;
@@ -881,7 +897,7 @@ function heroSeasonHeadlineStats() {
   return `${scope}<div class="hero-stats hero-stats--headline" aria-label="Ключевые средние за сезон">${cells}</div>`;
 }
 
-const ASSET_V = "2026-11-29-04";
+const ASSET_V = "2026-12-05-01";
 const ICON_GEAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`;
 const ICON_REFRESH = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 16h5v5"></path></svg>`;
 const ICON_PENCIL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>`;
@@ -1407,6 +1423,7 @@ function renderUpcomingCard(item) {
     <p class="fixture-opp">${oppButton(item.opponent, item.tour)}</p>
     <p class="fixture-meta"><span class="chip">${esc(item.tour)}</span>${note}</p>
     ${venue}
+    ${gameStreamLinkHtml(item)}
   </article>`;
 }
 
@@ -1427,6 +1444,7 @@ function renderSeasonMatchCard(match) {
           <p>${esc(fixtureWhen(item, false))}${item.time ? `, ${esc(item.time)}` : ""}</p>
           ${venueExtra}
           ${match.aiReview ? `<p class="game-review">${esc(match.aiReview)}</p>` : ""}
+          ${gameStreamLinkHtml(item)}
         </div>
         ${status}
       </article>`;
@@ -1692,6 +1710,7 @@ function renderPlayedMatch(item) {
       <p>${esc(fixtureWhen(item, false))}${item.time ? `, ${esc(item.time)}` : ""}</p>
       ${venue}
       ${review}
+      ${gameStreamLinkHtml(item)}
     </div>
     ${aside}
   </article>`;
@@ -3068,6 +3087,7 @@ function renderLast() {
     ${row ? ratioLine(row) : ""}
     ${row ? shareLine(row) : ""}
     ${row ? signalRow(row, tournament) : ""}
+    ${row ? gameStreamLinkHtml({ gameId: row.gameId, streamUrl: row.streamUrl }) : ""}
     ${block.aiReview ? `<div class="prose"><p>${esc(block.aiReview)}</p></div>` : paragraphs(block.paragraphs)}
   </section>`;
 }
@@ -3131,6 +3151,7 @@ function renderSeason() {
           <h3>${matchTitleHtml(match.title, "МЛБЛ U14")}</h3>
           <p>${esc(fixtureWhen(item, false))}${item.time ? `, ${esc(item.time)}` : ""}</p>
           ${venueExtra}
+          ${gameStreamLinkHtml(item)}
         </div>
         ${match.status ? `<span class="status">${esc(match.status)}</span>` : ""}
       </article>`;
