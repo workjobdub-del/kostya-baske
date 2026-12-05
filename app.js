@@ -91,6 +91,12 @@ function formatPlusMinusCell(value) {
   return `<span class="plus-minus ${cls}">${formatPlusMinus(value)}</span>`;
 }
 
+function formatPlusMinusPlaque(value) {
+  if (value == null) return `<b>${esc("—")}</b>`;
+  const cls = plusMinusClass(value);
+  return `<b class="plus-minus ${cls}">${esc(formatPlusMinus(value))}</b>`;
+}
+
 function normOppName(text) {
   return String(text || "").toLowerCase().replace(/ё/g, "е").trim();
 }
@@ -224,8 +230,21 @@ function phoneStat(label, value) {
   return raw;
 }
 
-function scoreCards(columns, rows) {
+const SCORE_RANK_LABELS = {
+  Очки: "points",
+  "Подб (нап)": "rebounds",
+  Пер: "assists",
+  Потери: "turnovers",
+};
+
+function statRankHtml(ranks, key) {
+  const text = ranks && key && ranks[key];
+  return text ? `<small class="stat-rank">${esc(text)}</small>` : "";
+}
+
+function scoreCards(columns, rows, logRow) {
   const row = rows[0] || [];
+  const ranks = (logRow && logRow.teamRanks) || null;
   const groups = [
     ["Атака", ["Очки", "2-очк.", "Штраф"]],
     ["Борьба", ["Подб (нап)", "Перехв"]],
@@ -241,7 +260,8 @@ function scoreCards(columns, rows) {
           const shown = label === "Старт" ? "В стартовой пятёрке" : label;
           const valueText = phoneStat(label, byLabel.get(label));
           const wide = valueText.length > 16 || shown.length > 16 ? " is-wide" : "";
-          return `<div class="stat-card${wide}"><b>${esc(valueText)}</b><span>${term(label, shown)}</span></div>`;
+          const rank = statRankHtml(ranks, SCORE_RANK_LABELS[label]);
+          return `<div class="stat-card${wide}"><b>${esc(valueText)}</b>${rank}<span>${term(label, shown)}</span></div>`;
         })
         .join("");
       return cards ? `<section class="score-group"><h3>${esc(title)}</h3><div class="stat-cards">${cards}</div></section>` : "";
@@ -271,6 +291,14 @@ function formatAstToDisplay(value, assists, turnovers) {
   return "—";
 }
 
+function formatAstToPlaque(value, assists, turnovers) {
+  const ast = Number(assists);
+  const to = Number(turnovers);
+  if (to === 0 && ast > 0) return "∞";
+  if (value != null && value !== "") return String(formatPlain(value)).replace(".", ",");
+  return "—";
+}
+
 function logRowByGameId(gameId) {
   if (gameId == null) return null;
   for (const tournament of (data.gameLogs && data.gameLogs.tournaments) || []) {
@@ -296,43 +324,52 @@ function activeSeasonKpiAvg() {
 function efficiencyCards(block, row) {
   const src = block && (block.kpi != null || block.plusMinus != null) ? { ...efficiencySource(row), ...block } : efficiencySource(row);
   if (!src || (src.kpi == null && src.plusMinus == null && src.tsPct == null && src.efgPct == null)) return "";
-  const seasonKpi = src.seasonKpiAvg != null ? Number(src.seasonKpiAvg) : activeSeasonKpiAvg();
-  const kpiHint =
+  const ranks = { ...(row && row.teamRanks), ...(block && block.teamRanks) };
+  const seasonKpi = activeSeasonKpiAvg();
+  let kpiHint =
     src.kpiSource === "formula"
       ? "Очки + подборы + передачи + перехваты + блоки + фолы на тебе − промахи с игры − промахи штрафных − потери − твои фолы (формула ФИБА)."
       : glossaryText("КПИ") || "Комплексная польза за матч.";
+  if (seasonKpi != null && Number.isFinite(seasonKpi)) {
+    kpiHint += ` Среднее за сезон ≈ ${String(formatPlain(seasonKpi)).replace(".", ",")}.`;
+  }
   const pmHint = "Насколько команда выиграла или проиграла, пока ты был на площадке. Плюс — хорошо.";
   const efgHint =
     glossaryText("eFG%") ||
     "Точность бросков с игры с учётом того, что трёхочковый стоит больше.";
   const astHint =
-    glossaryText("A/TO") || "Сколько передач приходится на одну потерю. Больше — спокойнее с мячом.";
+    glossaryText("A/TO") || "Сколько передач приходится на одну потерю. Больше — спокойнее с мячом. Нет потерь при передачах — ∞.";
+  const kpi10Hint = "КПИ на каждые 10 минут на площадке — удобно сравнивать, когда играл по-разному.";
+  const assists = src.assists != null ? src.assists : row?.assists;
+  const turnovers = src.turnovers != null ? src.turnovers : row?.turnovers;
   const items = [
-    {
-      label: "+/−",
-      valueHtml: src.plusMinus != null ? formatPlusMinusCell(src.plusMinus) : esc("—"),
-      hint: pmHint,
-    },
+    { label: "+/−", valueHtml: formatPlusMinusPlaque(src.plusMinus), hint: pmHint, rankKey: "plusMinus" },
     {
       label: "КПИ",
       value: src.kpi != null ? formatPlain(src.kpi) : "—",
       hint: kpiHint,
-      note: src.kpi != null && seasonKpi != null ? `Сезон ≈ ${String(formatPlain(seasonKpi)).replace(".", ",")}` : "",
+      rankKey: "kpi",
     },
-    { label: "TS%", value: formatPctCell(src.tsPct), hint: glossaryText("TS%") },
-    { label: "eFG%", value: formatPctCell(src.efgPct), hint: efgHint },
+    { label: "TS%", value: formatPctCell(src.tsPct), hint: glossaryText("TS%"), rankKey: "tsPct" },
+    { label: "eFG%", value: formatPctCell(src.efgPct), hint: efgHint, rankKey: "efgPct" },
     {
       label: "A/TO",
-      value: formatAstToDisplay(src.astTo, src.assists, src.turnovers),
+      value: formatAstToPlaque(src.astTo, assists, turnovers),
       hint: astHint,
+      rankKey: "astTo",
     },
-    { label: "Мин", value: src.minutes || row?.minutes || "—", hint: glossaryText("Мин") },
+    {
+      label: "КПИ/10 мин",
+      value: src.kpiPer10 != null ? formatPlain(src.kpiPer10) : "—",
+      hint: kpi10Hint,
+      rankKey: "kpiPer10",
+    },
   ];
   const cards = items
     .map((item) => {
       const body = item.valueHtml || `<b>${esc(String(item.value))}</b>`;
-      const note = item.note ? `<small>${esc(item.note)}</small>` : "";
-      return `<div class="stat-card">${body}${note}<span>${termHintLabel(item.label, item.hint)}</span></div>`;
+      const rank = statRankHtml(ranks, item.rankKey);
+      return `<div class="stat-card">${body}${rank}<span>${termHintLabel(item.label, item.hint)}</span></div>`;
     })
     .join("");
   return `<section class="score-group efficiency-group"><h3>Эффективность</h3><div class="stat-cards">${cards}</div></section>`;
@@ -998,7 +1035,7 @@ function heroSeasonHeadlineStats() {
   return `${scope}<div class="hero-stats hero-stats--headline" aria-label="Ключевые средние за сезон">${cells}</div>`;
 }
 
-const ASSET_V = "2026-12-05-02";
+const ASSET_V = "2026-12-05-03";
 const ICON_GEAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`;
 const ICON_REFRESH = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 16h5v5"></path></svg>`;
 const ICON_PENCIL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>`;
@@ -3184,7 +3221,7 @@ function renderLast() {
     ${block.notice ? `<p class="caption">${esc(block.notice)}</p>` : ""}
     <p class="caption">${esc(block.caption)}</p>
     ${facts(block.facts, tourLabel(tournament))}
-    ${scoreCards(block.columns, block.rows)}
+    ${scoreCards(block.columns, block.rows, row)}
     ${efficiencyCards(block.efficiency, row)}
     ${arrayTable(block.columns, block.rows)}
     ${row ? ratioLine(row) : ""}

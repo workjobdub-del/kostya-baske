@@ -2100,6 +2100,31 @@ svg .bar-hit.is-picked { fill: rgba(243, 217, 138, 0.1); }
   margin-top: 0.65rem;
 }
 
+.efficiency-group .stat-cards {
+  grid-auto-rows: 1fr;
+}
+
+.stat-card .stat-rank {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.68rem;
+  line-height: 1.25;
+  color: var(--dim);
+  font-weight: 500;
+}
+
+#last .stat-card b.plus-minus.is-pos {
+  color: #2a7a52 !important;
+}
+
+#last .stat-card b.plus-minus.is-neg {
+  color: #b84a3a !important;
+}
+
+#last .stat-card b.plus-minus.is-even {
+  color: var(--ink) !important;
+}
+
 .stat-hint-label {
   display: inline-flex;
   align-items: center;
