@@ -2386,6 +2386,12 @@ def row_brief(row) -> dict:
         "передачи": row.get("assists"),
         "перехваты": row.get("steals"),
         "потери": row.get("turnovers"),
+        "кпи": row.get("kpi"),
+        "плюс-минус": row.get("plusMinus"),
+        "ts%": row.get("tsPct"),
+        "efg%": row.get("efgPct"),
+        "передачи/потери": row.get("astTo"),
+        "кпи на 10 минут": row.get("kpiPer10"),
     }
 
 
@@ -3844,6 +3850,31 @@ def self_test():
     formed = format_match(video_game, True, date(2026, 11, 23), away_host_first=True)
     assert formed.get("gameId") == 1088408
     assert formed.get("streamUrl") == "https://vk.ru/video-200867637_456240386"
+    from kpi_sync import efficiency_metrics_from_item
+
+    sample_pm = {
+        "Points": 7,
+        "Shot2": 6,
+        "Goal2": 3,
+        "Shot3": 0,
+        "Goal3": 0,
+        "Shot1": 2,
+        "Goal1": 1,
+        "Assist": 2,
+        "Turnover": 0,
+        "Rebound": 5,
+        "Steal": 0,
+        "Blocks": 0,
+        "Foul": 2,
+        "OpponentFoul": 1,
+        "PlusMinus": 20,
+        "KPI": 9,
+        "Seconds": 1090,
+    }
+    eff = efficiency_metrics_from_item(sample_pm)
+    assert eff["kpi"] == 9 and eff["plusMinus"] == 20
+    assert eff["kpiSource"] == "protocol"
+    assert eff["kpiPer10"] == round(9 / 1090 * 600, 1)
     assert extract_score("24 октября, 16:00, зал. Команда выиграла 62:37.") == (62, 37)
     assert extract_score("Счёт 16:8, победа.") == (16, 8)
     assert plaque_for(rows, old) == "Таблица ещё не обновлена: победа 62:37"

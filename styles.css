@@ -2090,6 +2090,22 @@ svg .bar-hit.is-picked { fill: rgba(243, 217, 138, 0.1); }
 
 .signal.is-even { color: var(--muted); }
 
+.game-eff {
+  margin: 0.35rem 0 0;
+  font-size: 0.9rem;
+  color: var(--dim);
+}
+
+.efficiency-group {
+  margin-top: 0.65rem;
+}
+
+.stat-hint-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
 .ratio,
 .share,
 .game-review {

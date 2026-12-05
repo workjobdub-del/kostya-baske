@@ -73,6 +73,32 @@ def nz(value) -> int:
     return int(value) if isinstance(value, (int, float)) else 0
 
 
+def _minutes_to_seconds(text: str) -> int:
+    match = re.match(r"^(\d+):(\d+)$", str(text or "").strip())
+    if not match:
+        return 0
+    return int(match.group(1)) * 60 + int(match.group(2))
+
+
+KPI_FORMULA_HINT = (
+    "Очки + подборы + передачи + перехваты + блоки + фолы на тебе "
+    "− промахи с игры − промахи штрафных − потери − твои фолы (формула ФИБА)."
+)
+
+EFFICIENCY_PATCH_KEYS = (
+    "kpi",
+    "kpiSource",
+    "plusMinus",
+    "tsPct",
+    "efgPct",
+    "astTo",
+    "kpiPer10",
+    "defRebounds",
+    "blocks",
+    "opponentFoul",
+)
+
+
 def kpi_from_row(row: dict) -> int:
     fga = nz(row.get("Shot2")) + nz(row.get("Shot3"))
     fgm = nz(row.get("Goal2")) + nz(row.get("Goal3"))
@@ -87,6 +113,85 @@ def kpi_from_row(row: dict) -> int:
         - nz(row.get("Turnover"))
     )
     return base + nz(row.get("OpponentFoul")) - nz(row.get("Foul"))
+
+
+def efficiency_metrics_from_item(item: dict) -> dict[str, Any]:
+    s2a, s2m = nz(item.get("Shot2")), nz(item.get("Goal2"))
+    s3a, s3m = nz(item.get("Shot3")), nz(item.get("Goal3"))
+    s1a, s1m = nz(item.get("Shot1")), nz(item.get("Goal1"))
+    pts = nz(item.get("Points"))
+    fga = s2a + s3a
+    fgm = s2m + s3m
+    fta = s1a
+    kpi_val = item.get("KPI")
+    if isinstance(kpi_val, (int, float)):
+        kpi_source = "protocol"
+        kpi_num = round(float(kpi_val), 1)
+    else:
+        kpi_source = "formula"
+        kpi_num = round(float(kpi_from_row(item)), 1)
+    ts_den = 2 * (fga + 0.44 * fta)
+    ts_ratio = pts / ts_den if ts_den else None
+    efg_ratio = (fgm + 0.5 * s3m) / fga if fga else None
+    ast = nz(item.get("Assist"))
+    to = nz(item.get("Turnover"))
+    seconds = nz(item.get("Seconds"))
+    out: dict[str, Any] = {
+        "kpi": kpi_num,
+        "kpiSource": kpi_source,
+        "plusMinus": nz(item.get("PlusMinus")),
+        "tsPct": round(ts_ratio * 100, 1) if ts_ratio is not None else None,
+        "efgPct": round(efg_ratio * 100, 1) if efg_ratio is not None else None,
+        "astTo": round(ast / to, 2) if to else None,
+        "kpiPer10": round(kpi_num / seconds * 600, 1) if seconds else None,
+    }
+    def_reb = nz(item.get("DefRebound"))
+    blk = nz(item.get("Blocks"))
+    opp_foul = nz(item.get("OpponentFoul"))
+    if def_reb:
+        out["defRebounds"] = def_reb
+    if blk:
+        out["blocks"] = blk
+    if opp_foul:
+        out["opponentFoul"] = opp_foul
+    return out
+
+
+def efficiency_metrics_from_log_row(row: dict) -> dict[str, Any]:
+    import update_stats
+
+    def pair(key: str) -> tuple[int, int]:
+        return update_stats.parse_shot(row.get(key) or "0/0")
+
+    s2m, s2a = pair("fg2")
+    s3m, s3a = pair("fg3")
+    s1m, s1a = pair("ft")
+    fake = {
+        "Points": nz(row.get("points")),
+        "Rebound": nz(row.get("rebounds")),
+        "Assist": nz(row.get("assists")),
+        "Steal": nz(row.get("steals")),
+        "Blocks": nz(row.get("blocks")),
+        "Turnover": nz(row.get("turnovers")),
+        "Foul": nz(row.get("fouls")),
+        "OpponentFoul": nz(row.get("opponentFoul")),
+        "Shot2": s2a,
+        "Goal2": s2m,
+        "Shot3": s3a,
+        "Goal3": s3m,
+        "Shot1": s1a,
+        "Goal1": s1m,
+        "PlusMinus": row.get("plusMinus"),
+        "KPI": row.get("kpi"),
+        "Seconds": _minutes_to_seconds(row.get("minutes") or "0:00"),
+        "DefRebound": row.get("defRebounds"),
+    }
+    eff = efficiency_metrics_from_item(fake)
+    if row.get("kpi") is not None and fake.get("KPI") is not None:
+        eff["kpi"] = round(float(row["kpi"]), 1)
+    if row.get("plusMinus") is not None:
+        eff["plusMinus"] = nz(row.get("plusMinus"))
+    return eff
 
 
 def norm_opponent(text: str) -> str:
@@ -138,16 +243,13 @@ def entry_from_api_row(item: dict) -> dict | None:
     game = item.get("Game") or {}
     gid = game.get("GameID")
     opponent = opponent_from_item(item)
-    kpi = item.get("KPI")
-    if not isinstance(kpi, (int, float)):
-        kpi = kpi_from_row(item)
+    eff = efficiency_metrics_from_item(item)
     return {
         "date": when,
         "sourceOpponent": opponent,
-        "kpi": round(float(kpi), 1),
-        "plusMinus": nz(item.get("PlusMinus")),
         "gameId": gid if isinstance(gid, int) else None,
         "points": nz(item.get("Points")),
+        **eff,
     }
 
 
@@ -213,15 +315,23 @@ def patch_log_rows(data: dict, indices: dict[str, dict[str, Any]]) -> int:
         protocol = 0
         for row in tournament.get("rows") or []:
             hit = match_log_row(row, index, used)
-            if not hit:
+            if hit:
+                for key in EFFICIENCY_PATCH_KEYS:
+                    if hit.get(key) is not None:
+                        row[key] = hit[key]
+                if hit.get("gameId"):
+                    row["gameId"] = hit["gameId"]
+                    used.add(int(hit["gameId"]))
+                protocol += 1
+                touched += 1
                 continue
-            row["kpi"] = hit["kpi"]
-            row["plusMinus"] = hit["plusMinus"]
-            if hit.get("gameId"):
-                row["gameId"] = hit["gameId"]
-                used.add(int(hit["gameId"]))
-            protocol += 1
-            touched += 1
+            if row.get("kpi") is not None or row.get("plusMinus") is not None:
+                derived = efficiency_metrics_from_log_row(row)
+                for key in ("tsPct", "efgPct", "astTo", "kpiPer10", "kpiSource"):
+                    if derived.get(key) is not None and row.get(key) is None:
+                        row[key] = derived[key]
+                protocol += 1
+                touched += 1
         tournament["protocolGames"] = protocol
     return touched
 
@@ -771,6 +881,35 @@ def build_metrics(
     return items
 
 
+def sync_last_match_efficiency(data: dict) -> None:
+    import update_stats
+
+    last = data.get("lastMatch")
+    if not isinstance(last, dict):
+        return
+    rows = update_stats.season_rows(data)
+    if not rows:
+        return
+    latest = rows[-1]
+    eff = efficiency_metrics_from_log_row(latest)
+    if eff.get("kpi") is None and eff.get("plusMinus") is None:
+        return
+    active = (data.get("kpi") or {}).get("metrics") or []
+    season_kpi = next((m.get("value") for m in active if m.get("id") == "kpiGame"), None)
+    block = {
+        "plusMinus": eff.get("plusMinus"),
+        "kpi": eff.get("kpi"),
+        "kpiSource": eff.get("kpiSource"),
+        "tsPct": eff.get("tsPct"),
+        "efgPct": eff.get("efgPct"),
+        "astTo": eff.get("astTo"),
+        "kpiPer10": eff.get("kpiPer10"),
+        "minutes": latest.get("minutes"),
+        "seasonKpiAvg": season_kpi,
+    }
+    last["efficiency"] = {k: v for k, v in block.items() if v is not None}
+
+
 def refresh_kpi(data: dict, notes: list[str]) -> None:
     old_kpi = copy.deepcopy(data.get("kpi") or {})
     old_mvp = old_kpi.get("mvp")
@@ -893,6 +1032,7 @@ def refresh_kpi(data: dict, notes: list[str]) -> None:
     refresh_trend(data, season_api)
     refresh_season_cards(data, aggregates)
     refresh_trend_u14_avg(data)
+    sync_last_match_efficiency(data)
     try:
         from update_stats import refresh_mama_notes
 
