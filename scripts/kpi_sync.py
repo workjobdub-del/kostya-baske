@@ -96,7 +96,155 @@ EFFICIENCY_PATCH_KEYS = (
     "defRebounds",
     "blocks",
     "opponentFoul",
+    "teamRanks",
 )
+
+
+def _ordinal_place(n: int) -> str:
+    return f"{n}-й"
+
+
+def _format_team_place(rank: int, tie: int, total: int) -> str:
+    if tie > 1:
+        end = rank + tie - 1
+        return f"делит {rank}–{end}-е из {total} в команде"
+    return f"{_ordinal_place(rank)} из {total} в команде"
+
+
+def _player_fga(person: dict) -> int:
+    return nz(person.get("Shot2")) + nz(person.get("Shot3"))
+
+
+def _player_kpi_value(person: dict) -> float:
+    kpi = person.get("KPI")
+    if isinstance(kpi, (int, float)):
+        return float(kpi)
+    return float(kpi_from_row(person))
+
+
+def _player_ts_pct(person: dict) -> float | None:
+    return efficiency_metrics_from_item(person).get("tsPct")
+
+
+def _player_efg_pct(person: dict) -> float | None:
+    return efficiency_metrics_from_item(person).get("efgPct")
+
+
+def _player_ast_to_sort(person: dict) -> float | None:
+    ast = nz(person.get("Assist"))
+    to = nz(person.get("Turnover"))
+    if ast == 0 and to == 0:
+        return None
+    if to == 0:
+        return ast + 0.001
+    return ast / to
+
+
+def _player_kpi_per10(person: dict) -> float | None:
+    return efficiency_metrics_from_item(person).get("kpiPer10")
+
+
+def _rank_metric(
+    pool: list[dict],
+    person_id: int,
+    value_fn,
+    *,
+    higher_better: bool = True,
+) -> tuple[int, int] | None:
+    scored: list[tuple[int, float]] = []
+    for person in pool:
+        pid = person.get("PersonID")
+        if not isinstance(pid, int):
+            continue
+        value = value_fn(person)
+        if value is None:
+            continue
+        scored.append((pid, float(value)))
+    if not any(pid == person_id for pid, _ in scored):
+        return None
+    scored.sort(key=lambda item: item[1], reverse=higher_better)
+    idx = 0
+    while idx < len(scored):
+        end = idx + 1
+        while end < len(scored) and scored[end][1] == scored[idx][1]:
+            end += 1
+        rank = idx + 1
+        tie = end - idx
+        for pos in range(idx, end):
+            if scored[pos][0] == person_id:
+                return rank, tie
+        idx = end
+    return None
+
+
+def _roster_for_player(online: dict, person_id: int = PERSON_ID) -> list[dict]:
+    if not isinstance(online, dict):
+        return []
+    for team in online.get("GameTeams") or []:
+        players = team.get("Players") or []
+        if any(p.get("PersonID") == person_id for p in players):
+            return [p for p in players if nz(p.get("Seconds")) > 0]
+    return []
+
+
+def _fetch_online(game_id: int, cache: dict[int, dict | None]) -> dict | None:
+    if game_id in cache:
+        return cache[game_id]
+    try:
+        payload = api(f"/Widget/GetOnline/{game_id}?format=json")
+    except Exception:
+        payload = None
+    cache[game_id] = payload if isinstance(payload, dict) else None
+    return cache[game_id]
+
+
+def compute_team_ranks(players: list[dict], person_id: int = PERSON_ID) -> dict[str, str]:
+    if not players:
+        return {}
+    played = len(players)
+    specs: list[tuple[str, Any, bool, Any]] = [
+        ("plusMinus", lambda p: float(nz(p.get("PlusMinus"))), True, None),
+        ("kpi", _player_kpi_value, True, None),
+        ("tsPct", _player_ts_pct, True, lambda p: _player_fga(p) > 0),
+        ("efgPct", _player_efg_pct, True, lambda p: _player_fga(p) > 0),
+        ("astTo", _player_ast_to_sort, True, lambda p: nz(p.get("Assist")) > 0 or nz(p.get("Turnover")) > 0),
+        ("kpiPer10", _player_kpi_per10, True, None),
+        ("points", lambda p: float(nz(p.get("Points"))), True, None),
+        ("rebounds", lambda p: float(nz(p.get("Rebound"))), True, None),
+        ("assists", lambda p: float(nz(p.get("Assist"))), True, None),
+        ("turnovers", lambda p: float(nz(p.get("Turnover"))), False, None),
+    ]
+    labels: dict[str, str] = {}
+    for key, value_fn, higher, eligible in specs:
+        pool = [p for p in players if eligible(p)] if eligible else players
+        if not pool:
+            continue
+        ranked = _rank_metric(pool, person_id, value_fn, higher_better=higher)
+        if not ranked:
+            continue
+        rank, tie = ranked
+        total = len(pool) if key in ("tsPct", "efgPct") else played
+        labels[key] = _format_team_place(rank, tie, total)
+    return labels
+
+
+def patch_team_ranks(data: dict, cache: dict[int, dict | None], notes: list[str]) -> None:
+    updated = 0
+    for tournament in (data.get("gameLogs") or {}).get("tournaments") or []:
+        for row in tournament.get("rows") or []:
+            game_id = row.get("gameId")
+            if not isinstance(game_id, int):
+                continue
+            online = _fetch_online(game_id, cache)
+            roster = _roster_for_player(online)
+            ranks = compute_team_ranks(roster)
+            if not ranks:
+                continue
+            if row.get("teamRanks") != ranks:
+                row["teamRanks"] = ranks
+                updated += 1
+    if updated:
+        notes.append(f"kpi: ранги в команде обновлены ({updated} игр)")
 
 
 def kpi_from_row(row: dict) -> int:
@@ -894,8 +1042,6 @@ def sync_last_match_efficiency(data: dict) -> None:
     eff = efficiency_metrics_from_log_row(latest)
     if eff.get("kpi") is None and eff.get("plusMinus") is None:
         return
-    active = (data.get("kpi") or {}).get("metrics") or []
-    season_kpi = next((m.get("value") for m in active if m.get("id") == "kpiGame"), None)
     block = {
         "plusMinus": eff.get("plusMinus"),
         "kpi": eff.get("kpi"),
@@ -904,8 +1050,7 @@ def sync_last_match_efficiency(data: dict) -> None:
         "efgPct": eff.get("efgPct"),
         "astTo": eff.get("astTo"),
         "kpiPer10": eff.get("kpiPer10"),
-        "minutes": latest.get("minutes"),
-        "seasonKpiAvg": season_kpi,
+        "teamRanks": latest.get("teamRanks"),
     }
     last["efficiency"] = {k: v for k, v in block.items() if v is not None}
 
@@ -938,6 +1083,9 @@ def refresh_kpi(data: dict, notes: list[str]) -> None:
     ensure_log_columns(data)
     patched = patch_log_rows(data, indices)
     notes.append(f"kpi: строк журнала с КПИ — {patched}")
+
+    online_cache: dict[int, dict | None] = {}
+    patch_team_ranks(data, online_cache, notes)
 
     season_api = season_metrics_from_api(aggregates)
     if "2425" not in season_api:
