@@ -4055,6 +4055,36 @@ body[data-page="profile"] .player-card.player-card--profile-hero .num {
   padding-bottom: 0.15rem;
 }
 
+#upcoming .fixture-chip-grid {
+  flex-wrap: nowrap;
+  overflow-x: visible;
+  gap: 0.4rem;
+  justify-content: space-between;
+}
+
+#upcoming .fixture-chip {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  max-width: 4.15rem;
+  padding: 0.38rem 0.28rem 0.42rem;
+}
+
+button.fixture-chip {
+  margin: 0;
+  font: inherit;
+  line-height: inherit;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  appearance: none;
+}
+
+button.fixture-chip:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
 .fixture-chip {
   flex: 0 0 auto;
   display: inline-flex;
@@ -4152,6 +4182,37 @@ body[data-page="profile"] .player-card.player-card--profile-hero .num {
   border: 1px solid rgba(20, 20, 20, 0.06);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-soft);
+}
+
+.fixture[id] {
+  scroll-margin-top: calc(var(--sticky, 0px) + 10px);
+  scroll-margin-bottom: calc(4.85rem + env(safe-area-inset-bottom, 0px) + 8px);
+}
+
+@keyframes fixture-scroll-flash {
+  0%,
+  100% {
+    border-color: rgba(20, 20, 20, 0.06);
+    box-shadow: var(--shadow-soft);
+  }
+
+  18%,
+  42% {
+    border-color: rgba(95, 168, 160, 0.65);
+    box-shadow: 0 0 0 3px rgba(95, 168, 160, 0.28), var(--shadow-soft);
+  }
+}
+
+.fixture.is-scroll-target {
+  animation: fixture-scroll-flash 2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fixture.is-scroll-target {
+    animation: none;
+    outline: 2px solid var(--teal);
+    outline-offset: 2px;
+  }
 }
 
 .season-card.is-current {

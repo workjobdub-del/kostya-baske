@@ -1189,7 +1189,22 @@ function renderHeroQuickNav() {
   </nav>`;
 }
 
-function renderFixtureDateChips(items) {
+function fixtureAnchorId(item) {
+  if (item.gameId != null) return `fixture-${item.gameId}`;
+  if (item.stamp) return `fixture-${item.stamp}`;
+  return `fixture-${oppKey(item.opponent)}`;
+}
+
+function fixtureChipAriaLabel(item) {
+  const bits = [];
+  if (item.date) bits.push(`${item.date.getDate()} ${MONTHS[item.date.getMonth()]}`);
+  if (item.time) bits.push(item.time);
+  const opp = String(item.opponent || "").trim();
+  if (opp) bits.push(opp);
+  return `Перейти к игре ${bits.join(", ")}`;
+}
+
+function renderFixtureDateChips(items, interactive) {
   const dated = items.filter((item) => item.date);
   if (!dated.length) return "";
   const chips = dated
@@ -1197,7 +1212,13 @@ function renderFixtureDateChips(items) {
       const day = item.date.getDate();
       const month = MONTHS_CHIP[item.date.getMonth()];
       const time = item.time ? `<span class="fixture-chip-time">${esc(item.time)}</span>` : "";
-      return `<span class="fixture-chip${index === 0 ? " is-active" : ""}" role="listitem"><b>${day}</b><small>${esc(month)}</small>${time}</span>`;
+      const cls = `fixture-chip${index === 0 ? " is-active" : ""}`;
+      const body = `<b>${day}</b><small>${esc(month)}</small>${time}`;
+      if (interactive) {
+        const anchor = fixtureAnchorId(item);
+        return `<button type="button" class="${cls}" role="listitem" data-fixture-jump="${esc(anchor)}" aria-label="${esc(fixtureChipAriaLabel(item))}">${body}</button>`;
+      }
+      return `<span class="${cls}" role="listitem">${body}</span>`;
     })
     .join("");
   return `<div class="fixture-chips"><div class="fixture-chip-grid" role="list">${chips}</div></div>`;
@@ -1562,7 +1583,7 @@ function fixtureLine(item, short) {
 function renderUpcomingCard(item) {
   const note = item.manualAnnouncement ? `<span class="chip chip--note">${esc(item.sourceNote || "по анонсу клуба")}</span>` : "";
   const venue = item.arena ? fixtureVenueHtml(item) : "";
-  return `<article class="fixture">
+  return `<article class="fixture" id="${esc(fixtureAnchorId(item))}">
     <p class="fixture-when"><b>${esc(fixtureWhen(item, false))}</b>${item.time ? `<span>${esc(item.time)}</span>` : ""}</p>
     <p class="fixture-us">${rostokTeamNameHtml("Росток-2014")}</p>
     <p class="fixture-opp">${oppButton(item.opponent, item.tour)}</p>
@@ -1595,7 +1616,14 @@ function renderSeasonMatchCard(match) {
       </article>`;
 }
 
-function renderUpcomingBlock(limit) {
+function renderUpcomingBlock(limitOrOpts) {
+  let limit = null;
+  let chipsInteractive = false;
+  if (typeof limitOrOpts === "number") limit = limitOrOpts;
+  else if (limitOrOpts && typeof limitOrOpts === "object") {
+    limit = limitOrOpts.limit ?? null;
+    chipsInteractive = Boolean(limitOrOpts.chipsInteractive);
+  }
   const items = upcomingFixtures();
   const shown = limit ? items.slice(0, limit) : items;
   if (!shown.length) {
@@ -1603,7 +1631,7 @@ function renderUpcomingBlock(limit) {
     return `<section class="block block--first" id="upcoming"><h2>Ближайшие игры</h2><p class="caption">Новые игры в расписании пока не опубликованы.</p></section>`;
   }
   const cards = shown.map(renderUpcomingCard).join("");
-  const chips = renderFixtureDateChips(shown);
+  const chips = renderFixtureDateChips(shown, chipsInteractive);
   return `<section class="block block--first" id="upcoming"><h2>Ближайшие игры</h2>${chips}<div class="fixture-list">${cards}</div></section>`;
 }
 
@@ -3505,7 +3533,7 @@ function render() {
   } else {
     document.getElementById("app").innerHTML = [
       renderHero(),
-      renderUpcomingBlock(2),
+      renderUpcomingBlock({ limit: 4, chipsInteractive: true }),
       renderLast(),
       renderCurrentSeason(),
       renderCurrentGamesSection(),
@@ -4135,6 +4163,20 @@ async function oneSignalClient() {
 }
 
 document.addEventListener("click", (event) => {
+  const jump = event.target.closest("[data-fixture-jump]");
+  if (jump) {
+    const id = jump.getAttribute("data-fixture-jump");
+    const target = id && document.getElementById(id);
+    if (target) {
+      event.preventDefault();
+      target.scrollIntoView({ behavior: motionOk() ? "smooth" : "auto", block: "start" });
+      target.classList.remove("is-scroll-target");
+      void target.offsetWidth;
+      target.classList.add("is-scroll-target");
+      window.setTimeout(() => target.classList.remove("is-scroll-target"), 2200);
+    }
+    return;
+  }
   const button = event.target.closest("[data-notify]");
   if (!button) return;
   void (async () => {
