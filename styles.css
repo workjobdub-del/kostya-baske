@@ -4055,19 +4055,9 @@ body[data-page="profile"] .player-card.player-card--profile-hero .num {
   padding-bottom: 0.15rem;
 }
 
-#upcoming .fixture-chip-grid {
+body[data-page="profile"] #upcoming .fixture-chip-grid {
   flex-wrap: nowrap;
   overflow-x: visible;
-  gap: 0.4rem;
-  justify-content: space-between;
-}
-
-#upcoming .fixture-chip {
-  flex: 1 1 0;
-  width: auto;
-  min-width: 0;
-  max-width: 4.15rem;
-  padding: 0.38rem 0.28rem 0.42rem;
 }
 
 button.fixture-chip {
