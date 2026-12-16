@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-15",
+  "updated": "2026-12-16",
   "manualBody": {
     "height": 158,
     "weight": 45,
@@ -2474,6 +2474,12 @@
         "status": "Ещё не сыгран",
         "gameId": 1088414,
         "streamUrl": "https://vk.ru/video-200867637_456240545"
+      },
+      {
+        "title": "БА Прогресс — Росток-2014",
+        "detail": "9 января, 15:00, зал «Дружба. 2 зал».",
+        "status": "Ещё не сыгран",
+        "gameId": 1088420
       }
     ],
     "standings": {
@@ -5032,13 +5038,13 @@
         },
         {
           "kind": "now",
-          "date": "15.12.26",
+          "date": "16.12.26",
           "dateShort": "сейчас",
           "opponent": "",
           "score": "",
           "place": 5,
           "result": "now",
-          "label": "15.12"
+          "label": "16.12"
         }
       ]
     },
@@ -5114,13 +5120,13 @@
         },
         {
           "kind": "now",
-          "date": "15.12.26",
+          "date": "16.12.26",
           "dateShort": "сейчас",
           "opponent": "",
           "score": "",
           "place": 7,
           "result": "now",
-          "label": "15.12"
+          "label": "16.12"
         }
       ]
     }
