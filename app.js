@@ -1250,6 +1250,11 @@ function isCurrentTournament(tournament) {
 const WEEKDAYS = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
 const WEEKDAYS_SHORT = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
 
+function seasonStartYear() {
+  const now = new Date();
+  return now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+}
+
 function russianDateStamp(text) {
   const months = ["январ", "феврал", "март", "апрел", "мая", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр"];
   const source = String(text || "");
@@ -1258,11 +1263,13 @@ function russianDateStamp(text) {
     const year = numeric[3].length === 2 ? 2000 + Number(numeric[3]) : Number(numeric[3]);
     return new Date(year, Number(numeric[2]) - 1, Number(numeric[1])).getTime();
   }
-  const match = source.match(/(\d{1,2})\s+([а-яё]+)/i);
+  const match = source.match(/(\d{1,2})\s+([а-яё]+)(?:\s+(20\d{2}))?/i);
   if (!match) return 0;
   const month = months.findIndex((name) => match[2].toLowerCase().startsWith(name));
   if (month < 0) return 0;
-  return new Date(2026, month, Number(match[1])).getTime();
+  // Сезон идёт с сентября по август: «9 января» без года — это январь следующего года.
+  const year = match[3] ? Number(match[3]) : seasonStartYear() + (month <= 7 ? 1 : 0);
+  return new Date(year, month, Number(match[1])).getTime();
 }
 
 function scheduleParts(detail) {
