@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-31",
+  "updated": "2027-01-01",
   "manualBody": {
     "height": 158,
     "weight": 45,
@@ -5090,13 +5090,13 @@
         },
         {
           "kind": "now",
-          "date": "31.12.26",
+          "date": "01.01.27",
           "dateShort": "сейчас",
           "opponent": "",
           "score": "",
           "place": 5,
           "result": "now",
-          "label": "31.12"
+          "label": "01.01"
         }
       ]
     },
@@ -5172,13 +5172,13 @@
         },
         {
           "kind": "now",
-          "date": "31.12.26",
+          "date": "01.01.27",
           "dateShort": "сейчас",
           "opponent": "",
           "score": "",
           "place": 5,
           "result": "now",
-          "label": "31.12"
+          "label": "01.01"
         }
       ]
     }
